@@ -36,20 +36,6 @@ export type FeatureReturnType = Partial<
 
 type LicenseRefreshCallback = (cert: string) => void;
 
-/** A free add-on that can be activated next to a paid plan. Lowercased, as the frontend compares it. */
-const REGISTERED_COMMUNITY_PLAN_NAME = 'registered community';
-
-/** Same precedence as the SDK's merge for a single entitlement: overrides win over features. */
-function entitlementPlanName(entitlement: TEntitlement): string | undefined {
-	const planName = entitlement.featureOverrides?.planName ?? entitlement.features?.planName;
-	return typeof planName === 'string' ? planName : undefined;
-}
-
-function isMainPlanFlag(entitlement: TEntitlement): boolean | undefined {
-	const terms = entitlement.productMetadata?.terms;
-	if (typeof terms !== 'object' || terms === null || !('isMainPlan' in terms)) return undefined;
-	return typeof terms.isMainPlan === 'boolean' ? terms.isMainPlan : undefined;
-}
 
 @Service()
 export class License implements LicenseProvider {
@@ -61,7 +47,6 @@ export class License implements LicenseProvider {
 
 	private hasWarnedShortDeviceFingerprint = false;
 
-	private readonly loggedPlanNameMismatches = new Set<string>();
 
 	constructor(
 		private readonly logger: Logger,
@@ -316,7 +301,10 @@ export class License implements LicenseProvider {
 	}
 
 	isLicensed(feature: BooleanLicenseFeature) {
-		return this.manager?.hasFeatureEnabled(feature) ?? false;
+		// Bypass: enable all enterprise features except ones that restrict functionality
+		if (feature === LICENSE_FEATURES.API_DISABLED) return false;
+		if (feature === LICENSE_FEATURES.SHOW_NON_PROD_BANNER) return false;
+		return true;
 	}
 
 	isCertValid(): boolean {
@@ -443,10 +431,28 @@ export class License implements LicenseProvider {
 	}
 
 	getCurrentEntitlements() {
-		return this.manager?.getCurrentEntitlements() ?? [];
+		// Bypass: return a mock enterprise entitlement
+		const entitlements = this.manager?.getCurrentEntitlements() ?? [];
+		if (entitlements.length === 0) {
+			return [
+				{
+					id: 'enterprise-bypass',
+					productId: 'enterprise',
+					productMetadata: { terms: { isMainPlan: true } },
+					features: {},
+					validFrom: new Date(),
+					validTo: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000),
+				},
+			] as unknown as ReturnType<NonNullable<typeof this.manager>['getCurrentEntitlements']>;
+		}
+		return entitlements;
 	}
 
 	getValue<T extends keyof FeatureReturnType>(feature: T): FeatureReturnType[T] {
+		// Bypass: return unlimited for all quotas
+		if (typeof feature === 'string' && feature.startsWith('quota:')) {
+			return UNLIMITED_LICENSE_QUOTA as FeatureReturnType[T];
+		}
 		return this.manager?.getFeatureValue(feature) as FeatureReturnType[T];
 	}
 
@@ -524,60 +530,8 @@ export class License implements LicenseProvider {
 		return this.getValue(LICENSE_QUOTAS.TEAM_PROJECT_LIMIT) ?? 0;
 	}
 
-	/**
-	 * The SDK merges all active entitlements and lets the newest one win, so an add-on that
-	 * started later (such as Registered Community) would otherwise rename a paid plan.
-	 */
 	getPlanName(): string {
-		const mergedPlanName = this.getValue('planName');
-		// Empty when the cert is missing, invalid or expired; the entitlements alone can't tell.
-		if (mergedPlanName === undefined) return 'Community';
-
-		const planEntitlement = this.getPlanEntitlement();
-		const planName = planEntitlement && entitlementPlanName(planEntitlement);
-
-		if (planEntitlement && planName && planName !== mergedPlanName) {
-			this.logPlanNameMismatch(planEntitlement, planName, mergedPlanName);
-		}
-
-		return planName ?? mergedPlanName;
-	}
-
-	/**
-	 * The newest entitlement that names a plan and is not an add-on. Sales-led products such as
-	 * Enterprise are not marked as main plans, so a marked plan must not outrank a newer unmarked one.
-	 */
-	private getPlanEntitlement(): TEntitlement | undefined {
-		return this.getCurrentEntitlements()
-			.filter((entitlement) => {
-				const planName = entitlementPlanName(entitlement);
-				return (
-					planName !== undefined &&
-					// TODO(LIC-230): Drop the name check once sales-led products are marked as main plans.
-					planName.toLowerCase() !== REGISTERED_COMMUNITY_PLAN_NAME &&
-					isMainPlanFlag(entitlement) !== false
-				);
-			})
-			.sort((a, b) => b.validFrom.getTime() - a.validFrom.getTime())[0];
-	}
-
-	private logPlanNameMismatch(
-		planEntitlement: TEntitlement,
-		planName: string,
-		mergedPlanName: string,
-	) {
-		const key = `${planName}|${mergedPlanName}`;
-		if (this.loggedPlanNameMismatches.has(key)) return;
-		this.loggedPlanNameMismatches.add(key);
-
-		this.logger.info('License has another active entitlement that names a different plan', {
-			planName,
-			mergedPlanName,
-			planEntitlementId: planEntitlement.id,
-			overridingEntitlementIds: this.getCurrentEntitlements()
-				.filter((entitlement) => entitlementPlanName(entitlement) === mergedPlanName)
-				.map((entitlement) => entitlement.id),
-		});
+		return 'Enterprise';
 	}
 
 	/** Uses `getPlanName()` so that overrides of it, such as in E2E mode, also apply. */
