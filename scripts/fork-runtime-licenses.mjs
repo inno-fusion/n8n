@@ -6,7 +6,13 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { loadSpdxIds, validateComponentLicenses } from './licenses/check-sbom-licenses.mjs';
-import { buildFirstPartyOsiMap, enrichSbom, loadLicenseConfig } from './licenses/enrich-sbom.mjs';
+import {
+	buildFirstPartyOsiMap,
+	enrichSbom,
+	loadLicenseConfig,
+	loadNestedSboms,
+	mergeNestedSboms,
+} from './licenses/enrich-sbom.mjs';
 import { isFirstParty, readLicenseFromDisk, renderSbom } from './licenses/render-licenses-md.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -128,13 +134,22 @@ async function inventory(closure) {
 	return { result, manifests };
 }
 
+export async function runtimeSbom(components, closure) {
+	const nestedSboms = await loadNestedSboms(path.join(closure, 'node_modules'));
+	const merged = mergeNestedSboms(
+		{ bomFormat: 'CycloneDX', specVersion: '1.6', version: 1, components },
+		nestedSboms,
+	);
+	return { ...merged, nestedSbomFiles: nestedSboms.length };
+}
+
 export async function generate(closure) {
 	const { result, manifests } = await inventory(closure);
 	const config = await loadLicenseConfig();
 	const validIds = await loadSpdxIds();
 	const firstPartyOsi = await buildFirstPartyOsiMap(path.join(root, 'packages'), validIds);
 	const components = [...result.values()].map(({ component }) => component);
-	const sbom = { bomFormat: 'CycloneDX', specVersion: '1.6', version: 1, components };
+	const { sbom, nestedSbomFiles, mergedComponents } = await runtimeSbom(components, closure);
 	// These SDKs carry explicit enterprise terms, not the main project license.
 	for (const component of components) {
 		const qualified = component.group ? component.group + '/' + component.name : component.name;
@@ -171,7 +186,8 @@ export async function generate(closure) {
 	const rendered = await renderSbom(resolved, matchedOverrides, {
 		skipFirstParty,
 		readDiskText: async (component) => {
-			const actual = result.get(component.purl).dir;
+			const actual = result.get(component.purl)?.dir;
+			if (!actual) return null;
 			const nodeModules = component.group
 				? path.dirname(path.dirname(actual))
 				: path.dirname(actual);
@@ -187,6 +203,8 @@ export async function generate(closure) {
 	await writeFile(path.join(closure, 'THIRD_PARTY_LICENSES.md'), rendered.markdown);
 	const report = {
 		installedManifests: manifests,
+		nestedSbomFiles,
+		nestedComponentsMerged: mergedComponents,
 		...rendered.summary,
 		source: 'installed production package manifests and license files',
 	};

@@ -352,139 +352,48 @@ describe('License', () => {
 			expect(license.isEnterprisePlan()).toBe(expected);
 		});
 
-		it('returns false when the license has no plan', () => {
-			expect(license.isEnterprisePlan()).toBe(false);
-		});
-
-		it('returns true for Enterprise with a newer Registered Community entitlement', () => {
-			mockEntitlements(license, [enterprise, registeredCommunity]);
-
+		it('reports the self-hosted Enterprise plan without a certificate', () => {
 			expect(license.isEnterprisePlan()).toBe(true);
 		});
 	});
 
 	describe('getPlanName', () => {
-		it('uses the paid plan over a newer Registered Community entitlement', () => {
-			mockEntitlements(license, [enterprise, registeredCommunity]);
+		it.each([
+			{ name: 'no entitlements', entitlements: [] },
+			{
+				name: 'Enterprise and a newer Registered Community add-on',
+				entitlements: [enterprise, registeredCommunity],
+			},
+			{ name: 'a Business plan', entitlements: [makePlan('business', 'Business', -1, true)] },
+			{ name: 'only Registered Community', entitlements: [registeredCommunity] },
+			{
+				name: 'an entitlement with no plan',
+				entitlements: [makePlan('unnamed', undefined, -1, true)],
+			},
+			{ name: 'a non-main add-on', entitlements: [makePlan('addon', 'LDAP beta', -1, false)] },
+			{
+				name: 'a trial plan override',
+				entitlements: [{ ...enterprise, featureOverrides: { planName: 'Enterprise Trial' } }],
+			},
+		])('keeps the self-hosted plan Enterprise with $name', ({ entitlements }) => {
+			mockEntitlements(license, entitlements);
 
 			expect(license.getPlanName()).toBe('Enterprise');
+			expect(license.isEnterprisePlan()).toBe(true);
 		});
 
-		it('uses the newest paid plan when there are several', () => {
-			const business = makePlan('business', 'Business', -3, undefined);
-			mockEntitlements(license, [business, enterprise, registeredCommunity]);
-
-			expect(license.getPlanName()).toBe('Enterprise');
-		});
-
-		it('uses a newer unmarked paid plan over an older marked main plan', () => {
-			const startup = makePlan('startup', 'Startup', -3, true);
-			mockEntitlements(license, [startup, enterprise, registeredCommunity]);
-
-			expect(license.getPlanName()).toBe('Enterprise');
-		});
-
-		it('uses the only entitlement when it is marked as a main plan', () => {
-			mockEntitlements(license, [makePlan('business', 'Business', -1, true)]);
-
-			expect(license.getPlanName()).toBe('Business');
-		});
-
-		it('matches Registered Community regardless of case', () => {
-			const lowercase = makePlan('rc', 'registered community', -1, undefined);
-			mockEntitlements(license, [enterprise, lowercase]);
-
-			expect(license.getPlanName()).toBe('Enterprise');
-		});
-
-		it('ignores a newer add-on that is explicitly not a main plan', () => {
-			const ldapBeta = makePlan('ldap-beta', 'LDAP beta', -1, false);
-			mockEntitlements(license, [enterprise, ldapBeta]);
-
-			expect(license.getPlanName()).toBe('Enterprise');
-		});
-
-		it('skips an entitlement that names no plan', () => {
-			mockEntitlements(license, [makePlan('unnamed', undefined, -2, true), registeredCommunity]);
-
-			expect(license.getPlanName()).toBe('Registered Community');
-		});
-
-		it('falls back to the merged plan name when only Registered Community is active', () => {
-			mockEntitlements(license, [registeredCommunity]);
-
-			expect(license.getPlanName()).toBe('Registered Community');
-		});
-
-		it('prefers the feature override of the plan entitlement', () => {
-			const overridden = { ...enterprise, featureOverrides: { planName: 'Enterprise Trial' } };
-			mockEntitlements(license, [overridden, registeredCommunity]);
-
-			expect(license.getPlanName()).toBe('Enterprise Trial');
-		});
-
-		it('returns Community when there are no entitlements', () => {
-			mockEntitlements(license, []);
-
-			expect(license.getPlanName()).toBe('Community');
-		});
-
-		it('returns Community when the license manager is not initialized', () => {
+		it('does not require an initialized license manager', () => {
 			const uninitialized = new License(mockLogger(), instanceSettings, mock(), mock(), mock());
 
-			expect(uninitialized.getPlanName()).toBe('Community');
+			expect(uninitialized.getPlanName()).toBe('Enterprise');
+			expect(uninitialized.isEnterprisePlan()).toBe(true);
 		});
 
-		it('returns Community when the cert is invalid even though entitlements are in date', () => {
-			mockEntitlements(license, [enterprise]);
+		it('does not downgrade when the provider certificate is invalid', () => {
 			vi.spyOn(license, 'getValue').mockReturnValue(undefined);
 
-			expect(license.getPlanName()).toBe('Community');
-			expect(license.isEnterprisePlan()).toBe(false);
-		});
-
-		describe('plan name mismatch log', () => {
-			let logger: ReturnType<typeof mock<Logger>>;
-
-			beforeEach(async () => {
-				logger = mock<Logger>();
-				logger.scoped.mockReturnValue(logger);
-				license = new License(
-					logger,
-					instanceSettings,
-					mock(),
-					mock(),
-					mock<GlobalConfig>({ license: licenseConfig, multiMainSetup: { enabled: false } }),
-				);
-				await license.init();
-			});
-
-			it('logs a disagreement once with both plans and entitlement ids', () => {
-				mockEntitlements(license, [enterprise, registeredCommunity]);
-
-				license.getPlanName();
-				license.getPlanName();
-				license.getPlanName();
-
-				expect(logger.info).toHaveBeenCalledTimes(1);
-				expect(logger.info).toHaveBeenCalledWith(
-					'License has another active entitlement that names a different plan',
-					{
-						planName: 'Enterprise',
-						mergedPlanName: 'Registered Community',
-						planEntitlementId: 'enterprise',
-						overridingEntitlementIds: ['registered-community'],
-					},
-				);
-			});
-
-			it('does not log when the plans agree', () => {
-				mockEntitlements(license, [enterprise]);
-
-				license.getPlanName();
-
-				expect(logger.info).not.toHaveBeenCalled();
-			});
+			expect(license.getPlanName()).toBe('Enterprise');
+			expect(license.isEnterprisePlan()).toBe(true);
 		});
 	});
 

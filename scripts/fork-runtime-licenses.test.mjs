@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { readFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 
 import {
 	componentFor,
 	declaredLicenses,
 	normalizeLicenseRefs,
 	preserveRegistryTerms,
+	runtimeSbom,
 } from './fork-runtime-licenses.mjs';
 import { renderSbom } from './licenses/render-licenses-md.mjs';
 
@@ -107,4 +110,47 @@ test('keeps unscoped package identity intact', () => {
 test('rejects incomplete package identity instead of creating fake attribution', () => {
 	assert.throws(() => componentFor({ name: 'runtime' }));
 	assert.throws(() => componentFor({ version: '1.2.3' }));
+});
+
+test('inventories shipped native SBOMs without duplicating packages or inheriting third-party terms', async () => {
+	const closure = await mkdtemp(path.join(os.tmpdir(), 'n8n-license-test-'));
+	try {
+		const dir = path.join(closure, 'node_modules/.pnpm/native@1.0.0/node_modules/native');
+		await mkdir(dir, { recursive: true });
+		const pkg = componentFor({ name: 'native', version: '1.0.0', license: 'MIT' });
+		await writeFile(
+			path.join(dir, 'sbom.cdx.json'),
+			JSON.stringify({
+				metadata: { component: pkg },
+				components: [
+					{
+						type: 'library',
+						name: 'native-local',
+						version: '1.0.0',
+						purl: 'pkg:cargo/native-local@1.0.0',
+						properties: [{ name: 'cdx:rust:source', value: 'local' }],
+					},
+					{
+						type: 'library',
+						name: 'third-party',
+						version: '2.0.0',
+						purl: 'pkg:cargo/third-party@2.0.0',
+						licenses: [{ license: { id: 'Apache-2.0' } }],
+					},
+					{ type: 'file', name: 'native.node' },
+				],
+			}),
+		);
+		const result = await runtimeSbom([pkg], closure);
+		assert.equal(result.nestedSbomFiles, 1);
+		assert.equal(result.mergedComponents, 2);
+		assert.equal(result.sbom.components.length, 3);
+		assert.deepEqual(result.sbom.components[1].licenses, pkg.licenses);
+		assert.equal(result.sbom.components[2].licenses[0].license.id, 'Apache-2.0');
+		const rendered = await renderSbom(result.sbom, {}, { skipFirstParty: () => false });
+		assert.equal(rendered.summary.externalComponents, 3);
+		assert.match(rendered.markdown, /third-party 2\.0\.0/);
+	} finally {
+		await rm(closure, { recursive: true, force: true });
+	}
 });

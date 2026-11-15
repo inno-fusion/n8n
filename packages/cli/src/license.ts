@@ -36,7 +36,6 @@ export type FeatureReturnType = Partial<
 
 type LicenseRefreshCallback = (cert: string) => void;
 
-
 @Service()
 export class License implements LicenseProvider {
 	private manager: LicenseManager | undefined;
@@ -46,7 +45,6 @@ export class License implements LicenseProvider {
 	private refreshCallbacks: LicenseRefreshCallback[] = [];
 
 	private hasWarnedShortDeviceFingerprint = false;
-
 
 	constructor(
 		private readonly logger: Logger,
