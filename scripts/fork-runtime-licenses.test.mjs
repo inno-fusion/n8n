@@ -119,6 +119,11 @@ test('inventories all four direct musl bindings and deduplicates pnpm links by r
 			JSON.stringify({ name: 'runtime', version: '1.0.0', license: 'MIT' }),
 		);
 		await symlink(storePackage, path.join(modules, 'runtime'));
+		await symlink('../absent-undici', path.join(path.dirname(storePackage), 'undici'));
+		await symlink('absent-package', path.join(modules, 'optional-absent'));
+		await symlink('absent-scope', path.join(modules, '@optional-absent'));
+		await writeFile(path.join(modules, 'not-a-package.json'), '{}');
+		await symlink('not-a-package.json', path.join(modules, 'not-a-package-link'));
 		const names = [
 			'canvas-linux-x64-musl',
 			'canvas-linux-arm64-musl',
@@ -154,6 +159,17 @@ test('inventories all four direct musl bindings and deduplicates pnpm links by r
 test('rejects incomplete package identity instead of creating fake attribution', () => {
 	assert.throws(() => componentFor({ name: 'runtime' }));
 	assert.throws(() => componentFor({ version: '1.2.3' }));
+});
+
+test('does not hide a physically present package with a missing manifest', async () => {
+	const closure = await mkdtemp(path.join(os.tmpdir(), 'n8n-broken-package-'));
+	try {
+		await mkdir(path.join(closure, 'node_modules/.pnpm'), { recursive: true });
+		await mkdir(path.join(closure, 'node_modules/broken-package'));
+		await assert.rejects(inventory(closure), { code: 'ENOENT' });
+	} finally {
+		await rm(closure, { recursive: true, force: true });
+	}
 });
 
 test('inventories shipped native SBOMs without duplicating packages or inheriting third-party terms', async () => {

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Read attribution from the deployed packages. Do not fetch registry metadata.
 import assert from 'node:assert/strict';
-import { readdir, readFile, realpath, writeFile } from 'node:fs/promises';
+import { readdir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -93,14 +93,26 @@ export function preserveRegistryTerms(sbom, terms) {
 	};
 }
 
+async function isPackageDirectory(entry, parent) {
+	if (entry.isDirectory()) return true;
+	if (!entry.isSymbolicLink()) return false;
+	try {
+		return (await stat(path.join(parent, entry.name))).isDirectory();
+	} catch (error) {
+		// Production deploy can retain links to pruned optional/development packages.
+		if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return false;
+		throw error;
+	}
+}
+
 async function packageDirectories(modules) {
 	const dirs = [];
 	for (const entry of await readdir(modules, { withFileTypes: true })) {
-		if (entry.name.startsWith('.') || (!entry.isDirectory() && !entry.isSymbolicLink())) continue;
+		if (entry.name.startsWith('.') || !(await isPackageDirectory(entry, modules))) continue;
 		const dir = path.join(modules, entry.name);
 		if (entry.name.startsWith('@')) {
 			for (const child of await readdir(dir, { withFileTypes: true })) {
-				if (child.isDirectory() || child.isSymbolicLink()) dirs.push(path.join(dir, child.name));
+				if (await isPackageDirectory(child, dir)) dirs.push(path.join(dir, child.name));
 			}
 		} else {
 			dirs.push(dir);
