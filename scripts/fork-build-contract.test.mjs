@@ -39,3 +39,12 @@ test('source context excludes nested dependencies and local environment files', 
 		assert.ok(ignore.includes(pattern));
 	}
 });
+
+test('source image preserves upstream GraphicsMagick coder hardening', () => {
+	assert.match(dockerfile, /ENV MAGICK_CODER_STABILITY=PRIMARY/);
+	assert.match(dockerfile, /for coder in msl mvg pcd svg url/);
+	assert.match(
+		dockerfile,
+		/-name 'msl\.\*'.*-name 'mvg\.\*'.*-name 'pcd\.\*'.*-name 'svg\.\*'.*-name 'url\.\*'/,
+	);
+});
