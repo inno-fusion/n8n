@@ -1437,15 +1437,32 @@ describe('InstanceAiSettingsService', () => {
 			expect((await service.getAdminSettings()).enabled).toBe(true);
 		});
 
-		it('is off on Enterprise without threads and saves nothing', async () => {
+		it('keeps self-hosted Enterprise enabled without threads and across restart', async () => {
 			license.isEnterprisePlan.mockReturnValue(true);
 
 			await service.loadFromDb();
 
-			expect(service.isInstanceAiEnabled()).toBe(false);
-			expect((await service.getAdminSettings()).enabled).toBe(false);
+			expect(service.isInstanceAiEnabled()).toBe(true);
+			expect((await service.getAdminSettings()).enabled).toBe(true);
 			expect(settingsRepository.upsertByKey).not.toHaveBeenCalled();
+			service = createService();
+			await service.loadFromDb();
+			expect(service.isInstanceAiEnabled()).toBe(true);
 		});
+
+		it.each([true, false])(
+			'retains saved self-hosted Enterprise enabled=%s across restart',
+			async (enabled) => {
+				license.isEnterprisePlan.mockReturnValue(true);
+				persistedSettingsValue = JSON.stringify({ enabled });
+				globalConfig.instanceAi.enabled = !enabled;
+				await service.loadFromDb();
+				expect(service.isInstanceAiEnabled()).toBe(enabled);
+				service = createService();
+				await service.loadFromDb();
+				expect(service.isInstanceAiEnabled()).toBe(enabled);
+			},
+		);
 
 		it('saves enabled for Enterprise with threads and keeps it after the threads are gone', async () => {
 			license.isEnterprisePlan.mockReturnValue(true);
@@ -1537,6 +1554,7 @@ describe('InstanceAiSettingsService', () => {
 		});
 
 		it('follows a plan change after load without a reload', async () => {
+			globalConfig.deployment.type = 'cloud';
 			await service.loadFromDb();
 
 			license.isEnterprisePlan.mockReturnValue(true);
@@ -1545,14 +1563,14 @@ describe('InstanceAiSettingsService', () => {
 			expect(service.isAgentEnabled()).toBe(false);
 		});
 
-		it('does not save enabled when another setting is saved', async () => {
+		it('does not save enabled or disable self-hosting when another setting is saved', async () => {
 			await service.updateAdminSettings({ mcpAccessEnabled: false });
 
 			expect(jsonParse(persistedSettingsValue ?? '{}')).not.toHaveProperty('enabled');
 
 			license.isEnterprisePlan.mockReturnValue(true);
 
-			expect(service.isInstanceAiEnabled()).toBe(false);
+			expect(service.isInstanceAiEnabled()).toBe(true);
 		});
 	});
 
