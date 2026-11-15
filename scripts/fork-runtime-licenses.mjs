@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Read attribution from the deployed packages. Do not fetch registry metadata.
 import assert from 'node:assert/strict';
-import { readdir, readFile, writeFile } from 'node:fs/promises';
+import { readdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -93,44 +93,54 @@ export function preserveRegistryTerms(sbom, terms) {
 	};
 }
 
-async function inventory(closure) {
-	const store = path.join(closure, 'node_modules/.pnpm');
-	const result = new Map();
-	let manifests = 0;
-	for (const entry of await readdir(store, { withFileTypes: true })) {
-		if (!entry.isDirectory() || entry.name === 'node_modules' || entry.name === '@') continue;
-		const modules = path.join(store, entry.name, 'node_modules');
-		for (const candidate of await readdir(modules, { withFileTypes: true })) {
-			if (!candidate.isDirectory()) continue;
-			const dirs = candidate.name.startsWith('@')
-				? (await readdir(path.join(modules, candidate.name), { withFileTypes: true }))
-						.filter((child) => child.isDirectory())
-						.map((child) => path.join(modules, candidate.name, child.name))
-				: [path.join(modules, candidate.name)];
-			for (const dir of dirs) {
-				const manifest = JSON.parse(await readFile(path.join(dir, 'package.json'), 'utf8'));
-				const component = componentFor(manifest);
-				if (component.licenses.length === 0) {
-					const nodeModules = component.group ? path.dirname(path.dirname(dir)) : path.dirname(dir);
-					const text = await readLicenseFromDisk(nodeModules, component);
-					if (
-						text?.includes('Permission is hereby granted, free of charge') &&
-						text.includes('THE SOFTWARE IS PROVIDED "AS IS"')
-					) {
-						component.licenses = [{ license: { id: 'MIT', text: { content: text } } }];
-					} else if (
-						text?.includes('Apache License') &&
-						text.includes('Version 2.0, January 2004')
-					) {
-						component.licenses = [{ license: { id: 'Apache-2.0', text: { content: text } } }];
-					}
-				}
-				result.set(component.purl, { component, dir });
-				manifests++;
+async function packageDirectories(modules) {
+	const dirs = [];
+	for (const entry of await readdir(modules, { withFileTypes: true })) {
+		if (entry.name.startsWith('.') || (!entry.isDirectory() && !entry.isSymbolicLink())) continue;
+		const dir = path.join(modules, entry.name);
+		if (entry.name.startsWith('@')) {
+			for (const child of await readdir(dir, { withFileTypes: true })) {
+				if (child.isDirectory() || child.isSymbolicLink()) dirs.push(path.join(dir, child.name));
 			}
+		} else {
+			dirs.push(dir);
 		}
 	}
-	assert.ok(result.size > 1000, 'The production inventory is incomplete');
+	return dirs;
+}
+
+export async function inventory(closure) {
+	const modules = path.join(closure, 'node_modules');
+	const store = path.join(modules, '.pnpm');
+	const candidates = await packageDirectories(modules);
+	for (const entry of await readdir(store, { withFileTypes: true })) {
+		if (!entry.isDirectory() || entry.name === 'node_modules' || entry.name === '@') continue;
+		candidates.push(...(await packageDirectories(path.join(store, entry.name, 'node_modules'))));
+	}
+	const result = new Map();
+	const visited = new Set();
+	let manifests = 0;
+	for (const candidate of candidates) {
+		const dir = await realpath(candidate);
+		if (visited.has(dir)) continue;
+		visited.add(dir);
+		const manifest = JSON.parse(await readFile(path.join(dir, 'package.json'), 'utf8'));
+		const component = componentFor(manifest);
+		if (component.licenses.length === 0) {
+			const nodeModules = component.group ? path.dirname(path.dirname(dir)) : path.dirname(dir);
+			const text = await readLicenseFromDisk(nodeModules, component);
+			if (
+				text?.includes('Permission is hereby granted, free of charge') &&
+				text.includes('THE SOFTWARE IS PROVIDED "AS IS"')
+			) {
+				component.licenses = [{ license: { id: 'MIT', text: { content: text } } }];
+			} else if (text?.includes('Apache License') && text.includes('Version 2.0, January 2004')) {
+				component.licenses = [{ license: { id: 'Apache-2.0', text: { content: text } } }];
+			}
+		}
+		result.set(component.purl, { component, dir });
+		manifests++;
+	}
 	return { result, manifests };
 }
 
@@ -145,6 +155,7 @@ export async function runtimeSbom(components, closure) {
 
 export async function generate(closure) {
 	const { result, manifests } = await inventory(closure);
+	assert.ok(result.size > 1000, 'The production inventory is incomplete');
 	const config = await loadLicenseConfig();
 	const validIds = await loadSpdxIds();
 	const firstPartyOsi = await buildFirstPartyOsiMap(path.join(root, 'packages'), validIds);

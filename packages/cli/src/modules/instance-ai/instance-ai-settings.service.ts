@@ -1280,8 +1280,10 @@ export class InstanceAiSettingsService {
 
 	/** Whether Instance AI chat and main UI are enabled (settings always available when module loads). */
 	isInstanceAiEnabled(): boolean {
-		// Resolved on every read because the license plan can change at runtime.
-		return this.enabled ?? this.config.enabled ?? !this.license.isEnterprisePlan();
+		// Local capabilities do not imply a saved admin choice or a hosted-service entitlement.
+		return (
+			this.enabled ?? this.config.enabled ?? (!this.isCloud || !this.license.isEnterprisePlan())
+		);
 	}
 
 	/** Public, detail-free setup state used to gate member-facing entry points. */
