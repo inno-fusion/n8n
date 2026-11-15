@@ -14,6 +14,9 @@ Node/native ABI updates and GraphicsMagick coder hardening.
 - Read cloud-billing entitlements from the real license provider. Do not treat
   paid cloud services as local enterprise capabilities.
 - Keep Cloud UBB inactive on self-hosted deployments, before and after GA.
+- Keep Instance AI available by default on self-hosted Enterprise. Saved admin
+  choices take precedence over environment settings; explicit false stays false.
+  Cloud keeps its upstream plan default. Provider credentials are still required.
 - Stop current and late upload streams on parse failure. Wait for pending part
   setup and stream closure before removing parser-owned files.
 - Keep authentication, MFA, API scopes, and project authorization unchanged.
@@ -43,9 +46,12 @@ incompatible isolated-vm prebuilds. It keeps the non-root runtime user.
 
 The build generates `sbom-runtime.cdx.json`, `license-inventory.json`, and
 `THIRD_PARTY_LICENSES.md` from the installed production package manifests and
-license files. It reads every physical package at the pnpm virtual-store boundary.
-It deduplicates only equal name/version identities. It does not scan nested test
-fixtures as separate packages. It does not fetch registry metadata.
+license files. It reads packages at the pnpm virtual-store and direct node_modules
+boundaries, including all four deployed canvas/image musl bindings. It resolves
+symlinks before discovery deduplication and retains one component per package
+identity. Shipped nested native/Rust SBOMs are merged without inheriting the
+parent package's terms. It does not scan nested test fixtures as packages or
+fetch registry metadata.
 
 The inventory applies the upstream verified license overrides and elections.
 Registry SDKs retain their independent terms. The sandbox client uses the exact

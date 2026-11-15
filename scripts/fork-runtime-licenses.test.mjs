@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
 import {
 	componentFor,
 	declaredLicenses,
+	inventory,
 	normalizeLicenseRefs,
 	preserveRegistryTerms,
 	runtimeSbom,
@@ -105,6 +106,49 @@ test('encodes scoped package identity without changing the version', () => {
 
 test('keeps unscoped package identity intact', () => {
 	assert.equal(componentFor({ name: 'runtime', version: '1.2.3' }).purl, 'pkg:npm/runtime@1.2.3');
+});
+
+test('inventories all four direct musl bindings and deduplicates pnpm links by realpath', async () => {
+	const closure = await mkdtemp(path.join(os.tmpdir(), 'n8n-binding-inventory-'));
+	try {
+		const modules = path.join(closure, 'node_modules');
+		const storePackage = path.join(modules, '.pnpm/runtime@1.0.0/node_modules/runtime');
+		await mkdir(storePackage, { recursive: true });
+		await writeFile(
+			path.join(storePackage, 'package.json'),
+			JSON.stringify({ name: 'runtime', version: '1.0.0', license: 'MIT' }),
+		);
+		await symlink(storePackage, path.join(modules, 'runtime'));
+		const names = [
+			'canvas-linux-x64-musl',
+			'canvas-linux-arm64-musl',
+			'image-linux-x64-musl',
+			'image-linux-arm64-musl',
+		];
+		for (const name of names) {
+			const dir = path.join(modules, '@napi-rs', name);
+			await mkdir(path.join(dir, 'test/fixture'), { recursive: true });
+			await writeFile(
+				path.join(dir, 'package.json'),
+				JSON.stringify({ name: '@napi-rs/' + name, version: '1.0.0', license: 'MIT' }),
+			);
+			await writeFile(
+				path.join(dir, 'test/fixture/package.json'),
+				JSON.stringify({ name: 'not-a-runtime-package', version: '9.0.0' }),
+			);
+		}
+		const { result, manifests } = await inventory(closure);
+		assert.equal(manifests, 5);
+		assert.equal(result.size, 5);
+		for (const name of names) {
+			assert.equal(
+				result.get('pkg:npm/%40napi-rs/' + name + '@1.0.0').component.licenses[0].expression,
+				'MIT',
+			);
+		}
+	} finally {
+		await rm(closure, { recursive: true, force: true });
+	}
 });
 
 test('rejects incomplete package identity instead of creating fake attribution', () => {
