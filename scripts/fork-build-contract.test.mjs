@@ -5,7 +5,7 @@ import test from 'node:test';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const dockerfile = fs.readFileSync(root + 'Dockerfile', 'utf8');
-const upstream = fs.readFileSync(root + 'docker/images/n8n/Dockerfile', 'utf8');
+const upstream = fs.readFileSync(root + 'docker/docker-bake.hcl', 'utf8');
 const manifest = JSON.parse(fs.readFileSync(root + 'package.json', 'utf8'));
 
 test('source build pins the repository package manager', () => {
@@ -16,8 +16,12 @@ test('source build pins the repository package manager', () => {
 
 test('builder and runtime images match the release native ABI', () => {
 	for (const arg of ['BUILDER_IMAGE', 'RUNTIME_IMAGE']) {
-		const pattern = new RegExp('^ARG ' + arg + '=(.+)$', 'm');
-		assert.equal(dockerfile.match(pattern)?.[1], upstream.match(pattern)?.[1]);
+		const sourcePin = dockerfile.match(new RegExp('^ARG ' + arg + '=(.+)$', 'm'))?.[1];
+		const upstreamPin = upstream.match(
+			new RegExp('^variable "' + arg + '" \\{\\s+default = "([^"]+)"', 'm'),
+		)?.[1];
+		assert.ok(upstreamPin?.includes('@sha256:'), `Expected a pinned upstream ${arg}`);
+		assert.equal(sourcePin, upstreamPin);
 	}
 	for (const module of ['isolated-vm', 'sqlite3', '@confluentinc+kafka-javascript']) {
 		assert.ok(dockerfile.includes(module));

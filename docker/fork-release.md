@@ -1,11 +1,11 @@
-# Fork Release 2.47.7
+# Fork Release 2.49.7
 
 ## Scope
 
-This branch starts at upstream `n8n@2.47.7`. It carries all ten custom commits from
-`v2.42.7`, including the source build, cloud-billing boundary, multipart lifecycle
-cleanup and independently verified package attribution. It follows upstream
-Node/native ABI updates and GraphicsMagick coder hardening.
+This branch starts at upstream `n8n@2.49.7`. It carries all 13 custom commits from
+`v2.47.7`, including the source build, cloud-billing boundary, multipart lifecycle
+cleanup and independently verified package attribution. It follows the Alpine
+runtime pin in `docker/docker-bake.hcl` and retains GraphicsMagick hardening.
 
 - Enable self-hosted enterprise features and provisioning.
 - Return unlimited local quotas and report the Enterprise plan.
@@ -34,8 +34,8 @@ It keeps the upstream runtime-asset checks and excludes the test controller.
 
 ```sh
 DOCKER_BUILDKIT=1 docker build --platform linux/arm64 --progress=plain \
-  --build-arg N8N_VERSION=2.47.7 --build-arg N8N_RELEASE_TYPE=stable \
-  -t ghcr.io/inno-fusion/n8n:v2.47.7 . > build.log 2>&1
+  --build-arg N8N_VERSION=2.49.7 --build-arg N8N_RELEASE_TYPE=stable \
+  -t ghcr.io/inno-fusion/n8n:v2.49.7 . > build.log 2>&1
 ```
 
 Bash is required by the upstream zx deploy script. The runtime native stage
@@ -84,7 +84,7 @@ pnpm agent:lint --filter @n8n/stores
 
 Before publication, verify the ARM64 image with its default VM expression engine.
 Load SQLite, isolated-vm, and Kafka as UID 1000. Start a fresh disposable database.
-Use the matching `n8nio/runners:2.47.7` sidecar in external mode. Create and publish
+Use the matching `n8nio/runners:2.49.7` sidecar in external mode. Create and publish
 a webhook workflow. Evaluate an expression. Run a Code node in the external
 runner. Read the saved workflow through the public API. Verify that anonymous,
 read-only, and revoked-key requests remain denied. Sign in with a real browser.
