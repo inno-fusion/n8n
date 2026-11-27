@@ -11,6 +11,8 @@ runtime pin in `docker/docker-bake.hcl` and retains GraphicsMagick hardening.
 - Return unlimited local quotas and report the Enterprise plan.
 - Keep API-disabled and non-production-banner flags false.
 - Preserve the any-match contract for feature arrays. An empty array is false.
+- Execution limits remain locally licensed but now follow upstream's explicit
+  module opt-in: set `N8N_ENABLED_MODULES=execution-limits` to activate them.
 - Read cloud-billing entitlements from the real license provider. Do not treat
   paid cloud services as local enterprise capabilities.
 - Keep Cloud UBB inactive on self-hosted deployments, before and after GA.
