@@ -1,10 +1,9 @@
 import formidable from 'formidable';
-import { UnexpectedError } from 'n8n-workflow';
 import { createWriteStream, type WriteStream } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import type { IncomingMessage } from 'node:http';
 
-import { BadRequestError, ContentTooLargeError } from '@n8n/errors';
+import { BadRequestError, ContentTooLargeError, UnexpectedError } from '@n8n/errors';
 import { discardBlankFileInputs } from '@/webhooks/webhook-blank-file-inputs';
 
 // formidable reports the status code it considers appropriate on `httpCode`
