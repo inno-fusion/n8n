@@ -194,6 +194,14 @@ export async function generate(closure) {
 				'utf8',
 			),
 		},
+		'pkg:npm/%40n8n/sandbox-client@1.5.0': {
+			name: 'LicenseRef-n8n-sustainable-use',
+			url: 'https://github.com/n8n-io/n8n-sandbox-service/blob/9be2e5afcde000119de2dd9a35e625f93ab58f94/LICENSE.md',
+			text: await readFile(
+				path.join(root, 'scripts/licenses/fork/sandbox-client-1.5.0-LICENSE.md'),
+				'utf8',
+			),
+		},
 	};
 	const resolved = normalizeLicenseRefs(preserveRegistryTerms(enriched.sbom, registryTerms));
 	const skipFirstParty = (purl) => isFirstParty(purl) && !registryTerms[purl];
