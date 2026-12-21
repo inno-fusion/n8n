@@ -15,7 +15,7 @@ test('source build pins the repository package manager', () => {
 });
 
 test('builder and runtime images match the release native ABI', () => {
-	for (const arg of ['BUILDER_IMAGE', 'RUNTIME_IMAGE']) {
+	for (const arg of ['N8N_BUILDER_IMAGE', 'RUNTIME_IMAGE']) {
 		const sourcePin = dockerfile.match(new RegExp('^ARG ' + arg + '=(.+)$', 'm'))?.[1];
 		const upstreamPin = upstream.match(
 			new RegExp('^variable "' + arg + '" \\{\\s+default = "([^"]+)"', 'm'),
@@ -28,6 +28,14 @@ test('builder and runtime images match the release native ABI', () => {
 	}
 	assert.match(dockerfile, /BUILD_LIBRDKAFKA=0/);
 	assert.match(dockerfile, /USER node/);
+});
+
+test('runtime carries the release Node, npm and GraphicsMagick binaries', () => {
+	assert.match(dockerfile, /^ARG ENABLE_POINTER_COMPRESSION=false$/m);
+	assert.match(dockerfile, /COPY --from=node-source \/usr\/local\/bin \/usr\/local\/bin/);
+	assert.match(dockerfile, /COPY --from=npm-runtime \/usr\/local\/lib \/usr\/local\/lib/);
+	assert.match(dockerfile, /has no n8n patch suffix/);
+	assert.match(dockerfile, /apk add --no-cache graphicsmagick/);
 });
 
 test('release deploy generates real attribution and preserves runtime assets', () => {
