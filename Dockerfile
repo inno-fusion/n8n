@@ -1,8 +1,11 @@
-ARG NODE_VERSION=26.13.0
+ARG NODE_VERSION=26.15.1
 ARG N8N_VERSION=snapshot
-ARG BUILDER_IMAGE=node:26.13.0-alpine3.24@sha256:8996bb5821d62a8fd9bb27c1cb07462f3fdce6e47d640c6a881ead0b064ce216
+ARG BUILDER_IMAGE=node:26.15.1-alpine3.25@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
 # Match the Alpine runtime pin in docker/docker-bake.hcl.
-ARG RUNTIME_IMAGE=n8nio/base:26.13.0-c86615646b167060211ad428f021f59099b62284@sha256:02079402e2a7f33a41e8bf8943a2f6a08b45fd7a749abafaa20ef44bf4b6fd76
+ARG RUNTIME_IMAGE=n8nio/base:26.15.1-817dda53c83f7904f1f24bc5f33c8bfce9a924b3@sha256:c5f904acc44e520d43213816b7ac12fa4419761151cba4f478a2865e163100d3
+
+# Clean source of the build toolchain for the runtime stage.
+FROM ${BUILDER_IMAGE} AS node-source
 
 FROM ${BUILDER_IMAGE} AS build
 
@@ -63,6 +66,12 @@ ENV SHELL=/bin/sh
 ENV MAGICK_CODER_STABILITY=PRIMARY
 
 WORKDIR /home/node
+
+# Edit Image v1 and v1.1 still need GraphicsMagick on 2.x. The 2.50 runtime base no
+# longer ships it, so install it with the builder's apk. The coders are removed in
+# the hardening step below, exactly as the upstream image does.
+RUN --mount=type=bind,from=node-source,target=/tools set -eu; \
+    LD_LIBRARY_PATH=/tools/usr/lib /tools/sbin/apk add --no-cache graphicsmagick
 
 COPY --from=build /app/compiled /usr/local/lib/node_modules/n8n
 COPY --from=build /app/compiled/THIRD_PARTY_LICENSES.md /THIRD_PARTY_LICENSES.md
