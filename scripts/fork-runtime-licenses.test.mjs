@@ -15,7 +15,7 @@ import {
 } from './fork-runtime-licenses.mjs';
 import { renderSbom } from './licenses/render-licenses-md.mjs';
 
-const registryPurl = 'pkg:npm/%40n8n/sandbox-client@0.1.1';
+const registryPurl = 'pkg:npm/%40n8n/sandbox-client@1.5.0';
 
 test('uses CycloneDX name for custom license references and retains text', () => {
 	const license = { id: 'LicenseRef-n8n-enterprise', text: { content: 'Original terms' } };
@@ -35,21 +35,21 @@ test('does not change real SPDX identifiers', () => {
 
 test('preserves registry package terms instead of the modified workspace license', async () => {
 	const text = await readFile(
-		new URL('./licenses/fork/sandbox-client-0.1.1-LICENSE.md', import.meta.url),
+		new URL('./licenses/fork/sandbox-client-1.5.0-LICENSE.md', import.meta.url),
 		'utf8',
 	);
 	const terms = {
 		[registryPurl]: {
 			name: 'LicenseRef-n8n-sustainable-use',
 			text,
-			url: 'https://github.com/n8n-io/n8n-sandbox-service/blob/b9b4ee5995296b2d2c791a68711ed7e9886a0d57/LICENSE.md',
+			url: 'https://github.com/n8n-io/n8n-sandbox-service/blob/9be2e5afcde000119de2dd9a35e625f93ab58f94/LICENSE.md',
 		},
 	};
 	const sbom = preserveRegistryTerms(
 		{
 			components: [
 				{
-					...componentFor({ name: '@n8n/sandbox-client', version: '0.1.1' }),
+					...componentFor({ name: '@n8n/sandbox-client', version: '1.5.0' }),
 					licenses: [
 						{
 							license: {
@@ -67,13 +67,13 @@ test('preserves registry package terms instead of the modified workspace license
 	assert.match(license.text.content, /Sustainable Use License/);
 	assert.doesNotMatch(license.text.content, /Open Freedom/);
 	const rendered = await renderSbom(sbom, {}, { skipFirstParty: () => false });
-	assert.match(rendered.markdown, /@n8n\/sandbox-client 0\.1\.1/);
+	assert.match(rendered.markdown, /@n8n\/sandbox-client 1\.5\.0/);
 	assert.match(rendered.markdown, /Sustainable Use License/);
 	assert.equal(rendered.summary.externalComponents, 1);
 });
 
 test('requires new evidence when the registry SDK version changes', () => {
-	const component = componentFor({ name: '@n8n/sandbox-client', version: '0.2.0' });
+	const component = componentFor({ name: '@n8n/sandbox-client', version: '1.6.0' });
 	assert.throws(
 		() =>
 			preserveRegistryTerms(
