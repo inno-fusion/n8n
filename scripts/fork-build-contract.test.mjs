@@ -30,12 +30,12 @@ test('builder and runtime images match the release native ABI', () => {
 	assert.match(dockerfile, /USER node/);
 });
 
-test('runtime carries the release Node, npm and GraphicsMagick binaries', () => {
+test('runtime carries the release Node and npm binaries', () => {
 	assert.match(dockerfile, /^ARG ENABLE_POINTER_COMPRESSION=false$/m);
 	assert.match(dockerfile, /COPY --from=node-source \/usr\/local\/bin \/usr\/local\/bin/);
-	assert.match(dockerfile, /COPY --from=npm-runtime \/usr\/local\/lib \/usr\/local\/lib/);
+	assert.match(dockerfile, /COPY --from=node-source \/usr\/local\/lib \/usr\/local\/lib/);
 	assert.match(dockerfile, /has no n8n patch suffix/);
-	assert.match(dockerfile, /apk add --no-cache graphicsmagick/);
+	assert.doesNotMatch(dockerfile, /npm-runtime/);
 });
 
 test('release deploy generates real attribution and preserves runtime assets', () => {

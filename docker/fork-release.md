@@ -1,9 +1,9 @@
-# Fork Release 2.50.17
+# Fork Release 3.6.8
 
 ## Scope
 
-This branch starts at upstream `n8n@2.50.17`. It carries all 15 custom commits from
-`v2.49.7`, including the source build, cloud-billing boundary, multipart lifecycle
+This branch starts at upstream `n8n@3.6.8`. It carries all 18 custom commits from
+`v2.50.17`, including the source build, cloud-billing boundary, multipart lifecycle
 cleanup and independently verified package attribution. It follows the Alpine
 runtime pin in `docker/docker-bake.hcl` and retains GraphicsMagick hardening.
 
@@ -13,9 +13,10 @@ stay false, quotas return unlimited, and the Cloud UBB entitlements still follow
 real provider. `scripts/build-n8n.mjs` no longer differs from upstream — the path
 decoding form this fork carried is now upstream's own implementation.
 
-Since 2.50 the `n8nio/base` runtime image no longer includes GraphicsMagick. The
-fork installs it in the runtime stage from the builder's apk and removes the
-unsafe coders in the same pass, as upstream does.
+Since 2.50 the `n8nio/base` runtime image no longer includes Node, npm or
+GraphicsMagick. The fork copies the release Node and npm from the node-patched
+builder, as upstream does. 3.x no longer installs GraphicsMagick (Edit Image v1
+is gone); the hardening block still removes the unsafe coders if it ever returns.
 
 - Enable self-hosted enterprise features and provisioning.
 - Return unlimited local quotas and report the Enterprise plan.
@@ -46,8 +47,8 @@ It keeps the upstream runtime-asset checks and excludes the test controller.
 
 ```sh
 DOCKER_BUILDKIT=1 docker build --platform linux/arm64 --progress=plain \
-  --build-arg N8N_VERSION=2.50.17 --build-arg N8N_RELEASE_TYPE=stable \
-  -t ghcr.io/inno-fusion/n8n:v2.50.17 . > build.log 2>&1
+  --build-arg N8N_VERSION=3.6.8 --build-arg N8N_RELEASE_TYPE=stable \
+  -t ghcr.io/inno-fusion/n8n:v3.6.8 . > build.log 2>&1
 ```
 
 Bash is required by the upstream zx deploy script. The runtime native stage
@@ -96,7 +97,7 @@ pnpm agent:lint --filter @n8n/stores
 
 Before publication, verify the ARM64 image with its default VM expression engine.
 Load SQLite, isolated-vm, and Kafka as UID 1000. Start a fresh disposable database.
-Use the matching `n8nio/runners:2.50.17` sidecar in external mode. Create and publish
+Use the matching `n8nio/runners:3.6.8` sidecar in external mode. Create and publish
 a webhook workflow. Evaluate an expression. Run a Code node in the external
 runner. Read the saved workflow through the public API. Verify that anonymous,
 read-only, and revoked-key requests remain denied. Sign in with a real browser.

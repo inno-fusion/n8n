@@ -58,23 +58,6 @@ COPY --from=build /app/compiled/node_modules/.pnpm/@confluentinc+kafka-javascrip
 WORKDIR /build/node_modules/@confluentinc/kafka-javascript
 RUN BUILD_LIBRDKAFKA=0 node "$NODE_GYP" rebuild --release
 
-# Keep the npm tree on the same tar 8 packages as the deployed app.
-FROM node-source AS npm-runtime
-WORKDIR /usr/local/lib/node_modules/npm
-COPY docker/images/n8n/npm-compat/ /tmp/npm-compat/
-RUN set -eu; \
-    test "$(npm --version)" = 11.21.3 || { echo 'Review the temporary npm-compat patch for this npm version.' >&2; exit 1; }; \
-    apk add --no-cache patch; \
-    patch --batch --forward --fuzz=0 -p1 < /tmp/npm-compat/tar.patch; \
-    rm -rf node_modules/tar node_modules/glob node_modules/minimatch node_modules/path-scurry \
-        node_modules/@isaacs/fs-minipass node_modules/chownr node_modules/yallist
-COPY --from=build /app/compiled/node_modules/.pnpm/tar@8.1.6/node_modules/tar ./node_modules/tar
-COPY --from=build /app/compiled/node_modules/.pnpm/glob@14.0.9/node_modules/glob ./node_modules/glob
-COPY --from=build /app/compiled/node_modules/.pnpm/minimatch@11.0.12/node_modules/minimatch ./node_modules/minimatch
-COPY --from=build /app/compiled/node_modules/.pnpm/path-scurry@3.0.3/node_modules/path-scurry ./node_modules/path-scurry
-COPY --from=build /app/compiled/node_modules/.pnpm/@isaacs+nonrecursive-glob-match@1.1.0/node_modules/@isaacs/nonrecursive-glob-match ./node_modules/@isaacs/nonrecursive-glob-match
-RUN --network=none node /tmp/npm-compat/sync-deps.mjs && sh /tmp/npm-compat/check.sh
-
 FROM ${RUNTIME_IMAGE}
 
 ARG N8N_VERSION
@@ -87,15 +70,10 @@ ENV MAGICK_CODER_STABILITY=PRIMARY
 
 WORKDIR /home/node
 
-# Edit Image v1 and v1.1 still need GraphicsMagick on 2.x. The 2.50 runtime base no
-# longer ships it, so install it with the node-source apk. The coders are removed in
-# the hardening step below, exactly as the upstream image does.
-RUN --mount=type=bind,from=node-source,target=/tools set -eu; \
-    LD_LIBRARY_PATH=/tools/usr/lib /tools/sbin/apk add --no-cache graphicsmagick
-
-# The 2.50 runtime base no longer carries Node or npm either.
+# The 2.50+ runtime base ships no Node and no npm; take both from the builder.
+RUN rm -f /usr/bin/node /usr/bin/nodejs /usr/bin/npm /usr/bin/npx /usr/local/bin/node
 COPY --from=node-source /usr/local/bin /usr/local/bin
-COPY --from=npm-runtime /usr/local/lib /usr/local/lib
+COPY --from=node-source /usr/local/lib /usr/local/lib
 
 RUN node --version \
     && node -e 'const want = process.env.ENABLE_POINTER_COMPRESSION === "true", got = Boolean(process.config.variables.v8_enable_pointer_compression); if (process.execPath !== "/usr/local/bin/node") throw new Error("expected /usr/local/bin/node, got " + process.execPath); if (!/-n8n\.\d+$/.test(process.versions.v8)) throw new Error("V8 " + process.versions.v8 + " has no n8n patch suffix"); if (want !== got) throw new Error("pointer compression is " + (got ? "on" : "off") + ", expected " + (want ? "on" : "off"));' \
